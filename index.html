@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>شبكات عصبية — PyTorch</title>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#0a0e1a; overflow-x:hidden; }
+  input[type=range] { cursor:pointer; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+const C = {
+  bg:"#0a0e1a", panel:"#111827", border:"#1e2d40",
+  accent:"#00d4ff", accent2:"#ff6b35", accent3:"#7c3aed",
+  green:"#10b981", text:"#e2e8f0", muted:"#64748b",
+};
+
+const sigmoid = x => 1/(1+Math.exp(-x));
+const relu    = x => Math.max(0,x);
+
+// ── Neuron Node ───────────────────────────────────────────────
+function NeuronNode({x,y,value,label,active,size=28}){
+  const v = Math.max(-1,Math.min(1,value||0));
+  const intensity = Math.abs(v);
+  const color = v>=0
+    ? `rgba(0,212,255,${0.2+intensity*0.8})`
+    : `rgba(255,107,53,${0.2+intensity*0.8})`;
+  return(
+    <g>
+      <circle cx={x} cy={y} r={size} fill={color}
+        stroke={active?C.accent:C.border} strokeWidth={active?2.5:1.5}
+        style={{filter:active?`drop-shadow(0 0 8px ${C.accent})`:"none",transition:"all 0.4s"}}/>
+      <text x={x} y={y+1} textAnchor="middle" dominantBaseline="middle"
+        fill={C.text} fontSize={10} fontFamily="monospace" fontWeight="bold">
+        {typeof value==="number"?value.toFixed(2):"?"}
+      </text>
+      {label&&<text x={x} y={y+size+14} textAnchor="middle"
+        fill={C.muted} fontSize={9} fontFamily="monospace">{label}</text>}
+    </g>
+  );
+}
+
+// ── Connection ────────────────────────────────────────────────
+function Conn({x1,y1,x2,y2,weight,active}){
+  const aw=Math.abs(weight);
+  const color=weight>=0
+    ?`rgba(0,212,255,${0.1+aw*0.6})`
+    :`rgba(255,107,53,${0.1+aw*0.6})`;
+  return<line x1={x1} y1={y1} x2={x2} y2={y2}
+    stroke={color} strokeWidth={active?2:0.8+aw*1.5}
+    style={{transition:"all 0.4s"}}/>;
+}
+
+// ── Demo 1: Single Neuron ─────────────────────────────────────
+function NeuronDemo(){
+  const [x1,setX1]=useState(0.5);
+  const [x2,setX2]=useState(0.8);
+  const [w1,setW1]=useState(0.6);
+  const [w2,setW2]=useState(-0.3);
+  const [bias,setBias]=useState(0.1);
+  const [actFn,setActFn]=useState("sigmoid");
+  const z=w1*x1+w2*x2+bias;
+  const y=actFn==="sigmoid"?sigmoid(z):actFn==="relu"?relu(z):Math.tanh(z);
+  const fns=["sigmoid","relu","tanh"];
+  const sliders=[["x₁",x1,setX1],["x₂",x2,setX2],["w₁",w1,setW1],["w₂",w2,setW2],["bias",bias,setBias]];
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:14}}>
+      <svg width="100%" viewBox="0 0 380 155" style={{overflow:"visible"}}>
+        <Conn x1={60} y1={50} x2={190} y2={80} weight={w1} active/>
+        <Conn x1={60} y1={110} x2={190} y2={80} weight={w2} active/>
+        <NeuronNode x={60} y={50} value={x1} label="x₁" active/>
+        <NeuronNode x={60} y={110} value={x2} label="x₂" active/>
+        <NeuronNode x={190} y={80} value={z} label="Σ" active size={32}/>
+        <Conn x1={222} y1={80} x2={320} y2={80} weight={y*2-1} active/>
+        <NeuronNode x={320} y={80} value={y} label={`f(z)=${actFn}`} active/>
+        <text x={190} y={130} textAnchor="middle" fill={C.muted} fontSize={10} fontFamily="monospace">
+          z = {z.toFixed(3)}
+        </text>
+      </svg>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8}}>
+        {sliders.map(([lbl,val,setter])=>(
+          <div key={lbl} style={{background:"#0d1520",borderRadius:8,padding:"8px 10px"}}>
+            <div style={{color:C.accent,fontSize:11,fontFamily:"monospace",marginBottom:4}}>{lbl} = {val.toFixed(2)}</div>
+            <input type="range" min={-1} max={1} step={0.05} value={val}
+              onChange={e=>setter(parseFloat(e.target.value))}
+              style={{width:"100%",accentColor:C.accent}}/>
+          </div>
+        ))}
+        <div style={{background:"#0d1520",borderRadius:8,padding:"8px 10px"}}>
+          <div style={{color:C.accent,fontSize:11,fontFamily:"monospace",marginBottom:6}}>Activation</div>
+          <div style={{display:"flex",gap:4}}>
+            {fns.map(f=>(
+              <button key={f} onClick={()=>setActFn(f)}
+                style={{flex:1,padding:"3px 0",fontSize:9,fontFamily:"monospace",
+                  background:actFn===f?C.accent:"#1a2535",
+                  color:actFn===f?"#000":C.text,
+                  border:"none",borderRadius:4,cursor:"pointer"}}>
+                {f}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div style={{background:"#0a1520",borderRadius:8,padding:10,fontFamily:"monospace",fontSize:12,color:C.green}}>
+        y = {actFn}({z.toFixed(3)}) = <span style={{color:C.accent,fontWeight:"bold",fontSize:16}}>{y.toFixed(4)}</span>
+      </div>
+    </div>
+  );
+}
+
+// ── Demo 2: Full Network ──────────────────────────────────────
+function NetworkDemo(){
+  const [inputs,setInputs]=useState([0.5,0.8]);
+  const [step,setStep]=useState(0);
+  const [activations,setActivations]=useState(null);
+  const W1=[[0.5,-0.3],[0.8,0.2],[-0.4,0.6],[0.1,-0.7]];
+  const W2=[[0.3,-0.5,0.7,-0.2],[0.6,0.4,-0.3,0.8],[-0.1,0.5,0.2,-0.6]];
+  const W3=[[0.4,-0.3,0.7]];
+  const forward=ins=>{
+    const h1=W1.map(r=>relu(r[0]*ins[0]+r[1]*ins[1]));
+    const h2=W2.map(r=>relu(r.reduce((s,w,i)=>s+w*h1[i],0)));
+    const out=sigmoid(W3[0].reduce((s,w,i)=>s+w*h2[i],0));
+    return{h1,h2,out};
+  };
+  const run=()=>{
+    const a=forward(inputs);
+    setActivations(a); setStep(1);
+    setTimeout(()=>setStep(2),600);
+    setTimeout(()=>setStep(3),1200);
+  };
+  const lX=[40,150,260,360];
+  const nY=(count,i)=>80+(i-(count-1)/2)*55;
+  const layers=[
+    {nodes:inputs,label:"Input"},
+    {nodes:activations?.h1||[0,0,0,0],label:"Hidden 1"},
+    {nodes:activations?.h2||[0,0,0],label:"Hidden 2"},
+    {nodes:[activations?.out||0],label:"Output"},
+  ];
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:12}}>
+      <div style={{display:"flex",gap:10}}>
+        {inputs.map((v,i)=>(
+          <div key={i} style={{flex:1,background:"#0d1520",borderRadius:8,padding:"8px 10px"}}>
+            <div style={{color:C.accent,fontSize:11,fontFamily:"monospace",marginBottom:4}}>x{i+1} = {v.toFixed(2)}</div>
+            <input type="range" min={-1} max={1} step={0.1} value={v}
+              onChange={e=>{const n=[...inputs];n[i]=parseFloat(e.target.value);setInputs(n);setActivations(null);setStep(0);}}
+              style={{width:"100%",accentColor:C.accent}}/>
+          </div>
+        ))}
+      </div>
+      <svg width="100%" viewBox="0 0 400 220" style={{overflow:"visible"}}>
+        {layers.map((layer,li)=>
+          li<layers.length-1&&layer.nodes.map((_,ni)=>
+            layers[li+1].nodes.map((_,nj)=>(
+              <Conn key={`${li}-${ni}-${nj}`}
+                x1={lX[li]} y1={nY(layer.nodes.length,ni)}
+                x2={lX[li+1]} y2={nY(layers[li+1].nodes.length,nj)}
+                weight={0.3} active={step>li}/>
+            ))
+          )
+        )}
+        {layers.map((layer,li)=>
+          layer.nodes.map((v,ni)=>(
+            <NeuronNode key={`${li}-${ni}`}
+              x={lX[li]} y={nY(layer.nodes.length,ni)}
+              value={typeof v==="number"?v:0}
+              active={step>li} size={22}/>
+          ))
+        )}
+        {layers.map((layer,li)=>(
+          <text key={li} x={lX[li]} y={210} textAnchor="middle"
+            fill={C.muted} fontSize={9} fontFamily="monospace">{layer.label}</text>
+        ))}
+      </svg>
+      <button onClick={run}
+        style={{padding:"10px 0",background:`linear-gradient(135deg,${C.accent3},${C.accent})`,
+          color:"#fff",border:"none",borderRadius:8,cursor:"pointer",
+          fontFamily:"monospace",fontSize:13,fontWeight:"bold"}}>
+        ▶ Forward Pass
+      </button>
+      {activations&&(
+        <div style={{background:"#0a1520",borderRadius:8,padding:10,fontFamily:"monospace",fontSize:12}}>
+          <span style={{color:C.muted}}>الخرج: </span>
+          <span style={{color:C.green,fontWeight:"bold",fontSize:16}}>{activations.out.toFixed(4)}</span>
+          <span style={{color:C.muted}}> → التنبؤ: </span>
+          <span style={{color:C.accent2,fontWeight:"bold"}}>{activations.out>0.5?"✓ Class 1":"✗ Class 0"}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Demo 3: Loss ──────────────────────────────────────────────
+function LossDemo(){
+  const [yPred,setYPred]=useState(0.7);
+  const yTrue=1.0;
+  const mse=(yPred-yTrue)**2;
+  const bce=-(yTrue*Math.log(yPred+1e-7)+(1-yTrue)*Math.log(1-yPred+1e-7));
+  const pts=Array.from({length:99},(_,i)=>{
+    const p=(i+1)/100;
+    return{p,mse:(p-yTrue)**2,bce:-(yTrue*Math.log(p)+(1-yTrue)*Math.log(1-p))};
+  });
+  const W=340,H=110,maxBce=3;
+  const toX=p=>20+p*(W-40);
+  const toYm=v=>H-10-(v/1)*(H-20);
+  const toYb=v=>H-10-(Math.min(v,maxBce)/maxBce)*(H-20);
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:12}}>
+      <div style={{background:"#0d1520",borderRadius:8,padding:"8px 12px"}}>
+        <div style={{color:C.accent,fontSize:11,fontFamily:"monospace",marginBottom:4}}>
+          y_pred = {yPred.toFixed(2)}  |  y_true = {yTrue.toFixed(2)}
+        </div>
+        <input type="range" min={0.01} max={0.99} step={0.01} value={yPred}
+          onChange={e=>setYPred(parseFloat(e.target.value))}
+          style={{width:"100%",accentColor:C.accent}}/>
+      </div>
+      <svg width="100%" viewBox={`0 0 ${W} ${H+10}`} style={{background:"#0a1520",borderRadius:8}}>
+        <polyline points={pts.map(p=>`${toX(p.p)},${toYm(p.mse)}`).join(" ")}
+          fill="none" stroke={C.accent} strokeWidth={2}/>
+        <polyline points={pts.map(p=>`${toX(p.p)},${toYb(p.bce)}`).join(" ")}
+          fill="none" stroke={C.accent2} strokeWidth={2}/>
+        <circle cx={toX(yPred)} cy={toYm(mse)} r={5} fill={C.accent}/>
+        <circle cx={toX(yPred)} cy={toYb(bce)} r={5} fill={C.accent2}/>
+        <line x1={toX(yPred)} y1={10} x2={toX(yPred)} y2={H-10}
+          stroke="#ffffff22" strokeWidth={1} strokeDasharray="4,3"/>
+        <text x={25} y={18} fill={C.accent} fontSize={10} fontFamily="monospace">MSE</text>
+        <text x={65} y={18} fill={C.accent2} fontSize={10} fontFamily="monospace">BCE</text>
+      </svg>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+        <div style={{background:"#0a1520",borderRadius:8,padding:10}}>
+          <div style={{color:C.muted,fontSize:11,fontFamily:"monospace"}}>MSE Loss</div>
+          <div style={{color:C.accent,fontSize:20,fontFamily:"monospace",fontWeight:"bold"}}>{mse.toFixed(4)}</div>
+        </div>
+        <div style={{background:"#0a1520",borderRadius:8,padding:10}}>
+          <div style={{color:C.muted,fontSize:11,fontFamily:"monospace"}}>BCE Loss</div>
+          <div style={{color:C.accent2,fontSize:20,fontFamily:"monospace",fontWeight:"bold"}}>{Math.min(bce,9.99).toFixed(4)}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Demo 4: Training ──────────────────────────────────────────
+function TrainingDemo(){
+  const [isTraining,setIsTraining]=useState(false);
+  const [epoch,setEpoch]=useState(0);
+  const [lossHistory,setLossHistory]=useState([]);
+  const [weights,setWeights]=useState({w:0.1,b:0.0});
+  const ref=useRef(null);
+  const MAX=60;
+  const data=[{x:0.2,y:0},{x:0.8,y:1},{x:0.4,y:0},{x:0.9,y:1},{x:0.3,y:0},{x:0.7,y:1}];
+  const lr=0.5;
+  const reset=()=>{
+    clearInterval(ref.current);
+    setIsTraining(false);setEpoch(0);setLossHistory([]);setWeights({w:0.1,b:0.0});
+  };
+  const train=()=>{
+    if(isTraining)return;
+    setIsTraining(true);
+    let w=weights.w,b=weights.b,ep=epoch;
+    ref.current=setInterval(()=>{
+      if(ep>=MAX){clearInterval(ref.current);setIsTraining(false);return;}
+      let dw=0,db=0,loss=0;
+      data.forEach(({x,y})=>{
+        const pred=sigmoid(w*x+b);
+        const err=pred-y;
+        dw+=err*x;db+=err;
+        loss+=-y*Math.log(pred+1e-7)-(1-y)*Math.log(1-pred+1e-7);
+      });
+      dw/=data.length;db/=data.length;loss/=data.length;
+      w-=lr*dw;b-=lr*db;ep++;
+      setWeights({w,b});setEpoch(ep);
+      setLossHistory(h=>[...h,parseFloat(loss.toFixed(4))].slice(-MAX));
+    },80);
+  };
+  useEffect(()=>()=>clearInterval(ref.current),[]);
+  const W=340,H=100;
+  const maxL=Math.max(...lossHistory,0.8);
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:12}}>
+      <div style={{display:"flex",gap:8,justifyContent:"space-between",alignItems:"center"}}>
+        <div style={{fontFamily:"monospace",color:C.muted,fontSize:11}}>
+          Epoch: <span style={{color:C.accent}}>{epoch}/{MAX}</span>
+        </div>
+        <div style={{fontFamily:"monospace",color:C.muted,fontSize:11}}>
+          w=<span style={{color:C.green}}>{weights.w.toFixed(3)}</span> b=<span style={{color:C.accent2}}>{weights.b.toFixed(3)}</span>
+        </div>
+      </div>
+      <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{background:"#0a1520",borderRadius:8}}>
+        {lossHistory.length>1&&(
+          <polyline points={lossHistory.map((l,i)=>`${20+(i/MAX)*(W-30)},${H-8-(l/maxL)*(H-16)}`).join(" ")}
+            fill="none" stroke={C.accent} strokeWidth={2}/>
+        )}
+        {lossHistory.length>0&&(
+          <circle cx={20+((lossHistory.length-1)/MAX)*(W-30)}
+            cy={H-8-(lossHistory[lossHistory.length-1]/maxL)*(H-16)}
+            r={4} fill={C.accent2}/>
+        )}
+        <text x={10} y={14} fill={C.muted} fontSize={9} fontFamily="monospace">Loss</text>
+        {lossHistory.length>0&&(
+          <text x={W-10} y={14} textAnchor="end" fill={C.green} fontSize={9} fontFamily="monospace">
+            {lossHistory[lossHistory.length-1]}
+          </text>
+        )}
+      </svg>
+      <svg width="100%" viewBox="0 0 340 100" style={{background:"#0a1520",borderRadius:8}}>
+        {Array.from({length:30},(_,i)=>{
+          const x=(i+1)/31;
+          const pred=sigmoid(weights.w*x+weights.b);
+          return<rect key={i} x={10+i*10.3} y={60} width={10} height={20}
+            fill={`rgba(0,212,255,${pred})`} rx={2}/>;
+        })}
+        {data.map((d,i)=>(
+          <circle key={i} cx={10+d.x*310} cy={d.y===1?25:50}
+            r={6} fill={d.y===1?C.green:C.accent2}
+            stroke={C.bg} strokeWidth={1.5}/>
+        ))}
+        <text x={10} y={14} fill={C.green} fontSize={9} fontFamily="monospace">● Class 1</text>
+        <text x={80} y={14} fill={C.accent2} fontSize={9} fontFamily="monospace">● Class 0</text>
+        <text x={10} y={95} fill={C.muted} fontSize={8} fontFamily="monospace">Decision Boundary ↑</text>
+      </svg>
+      <div style={{display:"flex",gap:8}}>
+        <button onClick={train} disabled={isTraining}
+          style={{flex:1,padding:"10px 0",
+            background:isTraining?"#1a2535":`linear-gradient(135deg,${C.green},${C.accent})`,
+            color:isTraining?C.muted:"#000",border:"none",borderRadius:8,cursor:isTraining?"not-allowed":"pointer",
+            fontFamily:"monospace",fontSize:13,fontWeight:"bold"}}>
+          {isTraining?"⏳ Training...":"▶ Train!"}
+        </button>
+        <button onClick={reset}
+          style={{padding:"10px 16px",background:"#1a2535",color:C.muted,
+            border:`1px solid ${C.border}`,borderRadius:8,cursor:"pointer",fontFamily:"monospace",fontSize:13}}>
+          ↺ Reset
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── LESSONS ───────────────────────────────────────────────────
+const LESSONS=[
+  {id:0,title:"⚡ ما هو العصبون؟",sub:"The Neuron",
+   content:`العصبون الاصطناعي يحاكي الخلية العصبية البيولوجية.
+يأخذ مدخلات، يضربها في أوزان، يجمعها، ثم يمرّرها عبر دالة تنشيط.
+
+المعادلة الأساسية:
+  y = f( w₁x₁ + w₂x₂ + b )
+
+حيث:
+  x  = المدخلات (inputs)
+  w  = الأوزان  (weights)
+  b  = الانحياز  (bias)
+  f  = دالة التنشيط (activation)`,
+   code:`import torch
+import torch.nn as nn
+
+# عصبون واحد: 2 مدخل → 1 خرج
+neuron = nn.Linear(2, 1)
+
+x = torch.tensor([[0.5, 0.8]])
+y = torch.sigmoid(neuron(x))
+print(y)  # قيمة بين 0 و 1`,
+   demo:"neuron"},
+  {id:1,title:"🔗 الشبكة الكاملة",sub:"Full Network",
+   content:`الشبكة العصبية = طبقات من العصبونات مترابطة.
+
+طبقة الإدخال  → طبقات مخفية → طبقة الإخراج
+
+كل طبقة تتعلم تمثيلاً أعمق للبيانات.
+الطبقة الأولى تتعلم الحواف، الثانية الأشكال...`,
+   code:`import torch.nn as nn
+
+model = nn.Sequential(
+    nn.Linear(2, 4),   # طبقة 1: مخفية
+    nn.ReLU(),         # تنشيط
+    nn.Linear(4, 3),   # طبقة 2: مخفية
+    nn.ReLU(),
+    nn.Linear(3, 1),   # خرج
+    nn.Sigmoid()
+)`,
+   demo:"network"},
+  {id:2,title:"📉 دالة الخسارة",sub:"Loss Function",
+   content:`الخسارة (Loss) تقيس مدى خطأ الشبكة.
+
+كلما كانت الخسارة أصغر ← الشبكة أدق
+
+أشهر دوال الخسارة:
+• MSE: للتنبؤ بقيم رقمية
+• CrossEntropy: للتصنيف
+• BCE: للتصنيف الثنائي`,
+   code:`import torch
+import torch.nn as nn
+
+criterion = nn.MSELoss()
+
+y_pred = torch.tensor([0.8])
+y_true = torch.tensor([1.0])
+
+loss = criterion(y_pred, y_true)
+print(f"الخسارة: {loss.item():.4f}")
+# الخسارة: 0.0400`,
+   demo:"loss"},
+  {id:3,title:"⬇️ الانتشار العكسي",sub:"Backpropagation",
+   content:`الانتشار العكسي = كيف تتعلم الشبكة!
+
+1. احسب الخسارة (forward pass)
+2. احسب التدرج لكل وزن (backward)
+3. حدّث الأوزان (optimizer step)
+
+هذه الدورة تتكرر آلاف المرات حتى تتعلم الشبكة.`,
+   code:`optimizer = torch.optim.SGD(
+    model.parameters(), lr=0.01
+)
+
+# حلقة التدريب
+for epoch in range(100):
+    optimizer.zero_grad()   # صفّر التدرجات
+    output = model(x)       # forward
+    loss = criterion(output, y)
+    loss.backward()         # backward
+    optimizer.step()        # حدّث الأوزان
+
+    print(f"Epoch {epoch}: {loss:.4f}")`,
+   demo:"training"},
+];
+
+const DEMOS={neuron:NeuronDemo,network:NetworkDemo,loss:LossDemo,training:TrainingDemo};
+
+// ── MAIN APP ──────────────────────────────────────────────────
+function App(){
+  const [li,setLi]=useState(0);
+  const [tab,setTab]=useState("theory");
+  const L=LESSONS[li];
+  const Demo=DEMOS[L.demo];
+
+  return(
+    <div style={{minHeight:"100vh",background:C.bg,color:C.text,
+      fontFamily:"'Courier New',monospace",display:"flex",flexDirection:"column"}}>
+
+      {/* Header */}
+      <div style={{padding:"14px 18px",
+        background:"linear-gradient(135deg,#0a0e1a,#0d1a2e)",
+        borderBottom:`1px solid ${C.border}`,
+        display:"flex",alignItems:"center",gap:10}}>
+        <div style={{width:36,height:36,borderRadius:10,
+          background:`linear-gradient(135deg,${C.accent3},${C.accent})`,
+          display:"flex",alignItems:"center",justifyContent:"center",fontSize:18}}>🧠</div>
+        <div>
+          <div style={{fontSize:14,fontWeight:"bold",color:C.text,letterSpacing:1}}>PyTorch Neural Networks</div>
+          <div style={{fontSize:10,color:C.muted}}>تعلم تفاعلي — Interactive Learning</div>
+        </div>
+      </div>
+
+      {/* Lesson nav */}
+      <div style={{display:"flex",gap:0,overflowX:"auto",
+        borderBottom:`1px solid ${C.border}`,background:C.panel}}>
+        {LESSONS.map((l,i)=>(
+          <button key={i} onClick={()=>{setLi(i);setTab("theory");}}
+            style={{padding:"10px 12px",border:"none",cursor:"pointer",
+              background:li===i?`${C.accent}18`:"transparent",
+              color:li===i?C.accent:C.muted,
+              borderBottom:li===i?`2px solid ${C.accent}`:"2px solid transparent",
+              fontSize:11,fontFamily:"monospace",whiteSpace:"nowrap",transition:"all 0.2s"}}>
+            {l.title}
+          </button>
+        ))}
+      </div>
+
+      {/* Content */}
+      <div style={{flex:1,padding:14,display:"flex",flexDirection:"column",gap:12,overflowY:"auto"}}>
+
+        {/* Tabs */}
+        <div style={{display:"flex",gap:6}}>
+          {["theory","code","demo"].map(t=>(
+            <button key={t} onClick={()=>setTab(t)}
+              style={{padding:"6px 12px",border:`1px solid ${tab===t?C.accent:C.border}`,
+                borderRadius:6,background:tab===t?`${C.accent}15`:"transparent",
+                color:tab===t?C.accent:C.muted,cursor:"pointer",
+                fontSize:11,fontFamily:"monospace",transition:"all 0.2s"}}>
+              {t==="theory"?"📖 النظرية":t==="code"?"💻 الكود":"🎮 تجربة"}
+            </button>
+          ))}
+        </div>
+
+        {/* Theory */}
+        {tab==="theory"&&(
+          <div style={{background:C.panel,borderRadius:10,
+            border:`1px solid ${C.border}`,padding:14}}>
+            <div style={{color:C.accent,fontSize:13,fontWeight:"bold",marginBottom:10}}>{L.sub}</div>
+            <pre style={{color:C.text,fontSize:12,lineHeight:1.8,whiteSpace:"pre-wrap",margin:0,fontFamily:"monospace"}}>
+              {L.content}
+            </pre>
+          </div>
+        )}
+
+        {/* Code */}
+        {tab==="code"&&(
+          <div style={{background:"#070d17",borderRadius:10,
+            border:`1px solid ${C.border}`,padding:14,overflowX:"auto"}}>
+            <div style={{color:C.muted,fontSize:10,marginBottom:8}}>Python / PyTorch</div>
+            <pre style={{color:"#a8d8ea",fontSize:12,lineHeight:1.9,margin:0,fontFamily:"monospace"}}>
+              {L.code.split("\n").map((line,i)=>{
+                const isCmt=line.trim().startsWith("#");
+                const isKw=/^(import|from|for|if|print|class|def)/.test(line.trim());
+                return(
+                  <div key={i}>
+                    {isCmt?<span style={{color:"#4a6741"}}>{line}</span>
+                    :isKw?<span style={{color:C.accent3}}>{line}</span>
+                    :<span>{line}</span>}
+                  </div>
+                );
+              })}
+            </pre>
+          </div>
+        )}
+
+        {/* Demo */}
+        {tab==="demo"&&(
+          <div style={{background:C.panel,borderRadius:10,
+            border:`1px solid ${C.border}`,padding:12}}>
+            <Demo/>
+          </div>
+        )}
+
+        {/* Nav */}
+        <div style={{display:"flex",justifyContent:"space-between",marginTop:"auto",paddingTop:4}}>
+          <button onClick={()=>{setLi(i=>Math.max(0,i-1));setTab("theory");}}
+            disabled={li===0}
+            style={{padding:"10px 18px",border:`1px solid ${C.border}`,borderRadius:8,
+              background:"transparent",color:li===0?C.muted:C.text,
+              cursor:li===0?"not-allowed":"pointer",fontFamily:"monospace",fontSize:12}}>
+            ← السابق
+          </button>
+          <span style={{color:C.muted,fontSize:11,alignSelf:"center",fontFamily:"monospace"}}>
+            {li+1}/{LESSONS.length}
+          </span>
+          <button onClick={()=>{setLi(i=>Math.min(LESSONS.length-1,i+1));setTab("theory");}}
+            disabled={li===LESSONS.length-1}
+            style={{padding:"10px 18px",
+              background:li===LESSONS.length-1?"#1a2535":`linear-gradient(135deg,${C.accent3},${C.accent})`,
+              border:"none",borderRadius:8,
+              color:li===LESSONS.length-1?C.muted:"#000",
+              cursor:li===LESSONS.length-1?"not-allowed":"pointer",
+              fontFamily:"monospace",fontSize:12,fontWeight:"bold"}}>
+            التالي →
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
